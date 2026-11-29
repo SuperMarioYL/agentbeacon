@@ -117,15 +117,15 @@
           "en": "How it works"
         },
         "body": {
-          "zh": "content.ts 通过 MutationObserver 采样页面，detector.ts 的状态机产生 AgentRunSignal；background.ts 管理 chrome.alarms 与分发。频道模块构造飞书、钉钉、企业微信请求，配置保存在 chrome.storage.local。",
-          "en": "content.ts samples the page through MutationObserver. detector.ts emits AgentRunSignal values; background.ts manages chrome.alarms and dispatch. Channel modules build Feishu, DingTalk and WeCom requests, with configuration in chrome.storage.local."
+          "zh": "content.ts 通过 MutationObserver 采样页面，并在页面内切换会话时重新绑定当前会话；detector.ts 的状态机产生 AgentRunSignal；background.ts 管理 chrome.alarms 与分发，提醒按该次运行的开始时刻计时。频道模块构造飞书、钉钉、企业微信请求，配置保存在 chrome.storage.local。",
+          "en": "content.ts samples the page through MutationObserver and re-binds to whichever conversation client-side navigation shows. detector.ts emits AgentRunSignal values; background.ts manages chrome.alarms and dispatch, timing each alert from that run's own start. Channel modules build Feishu, DingTalk and WeCom requests, with configuration in chrome.storage.local."
         },
         "image": {
           "light": "/assets/presentation/architecture-light.svg",
           "dark": "/assets/presentation/architecture-dark.svg",
           "alt": {
-            "zh": "content.ts 通过 MutationObserver 采样页面，detector.ts 的状态机产生 AgentRunSignal；background.ts 管理 chrome.alarms 与分发。频道模块构造飞书、钉钉、企业微信请求，配置保存在 chrome.storage.local。",
-            "en": "content.ts samples the page through MutationObserver. detector.ts emits AgentRunSignal values; background.ts manages chrome.alarms and dispatch. Channel modules build Feishu, DingTalk and WeCom requests, with configuration in chrome.storage.local."
+            "zh": "content.ts 通过 MutationObserver 采样页面，并在页面内切换会话时重新绑定当前会话；detector.ts 的状态机产生 AgentRunSignal；background.ts 管理 chrome.alarms 与分发，提醒按该次运行的开始时刻计时。频道模块构造飞书、钉钉、企业微信请求，配置保存在 chrome.storage.local。",
+            "en": "content.ts samples the page through MutationObserver and re-binds to whichever conversation client-side navigation shows. detector.ts emits AgentRunSignal values; background.ts manages chrome.alarms and dispatch, timing each alert from that run's own start. Channel modules build Feishu, DingTalk and WeCom requests, with configuration in chrome.storage.local."
           },
           "mobile": {
             "light": "/assets/presentation/architecture-mobile-light.svg",
@@ -165,6 +165,16 @@
         "body": {
           "zh": "当前阈值触发提醒，不会阻断账户消费或点击停止按钮。",
           "en": "Current thresholds emit alerts; they do not block spending or press a stop button."
+        }
+      },
+      {
+        "title": {
+          "zh": "每条会话独立计时",
+          "en": "Each conversation keeps its own clock"
+        },
+        "body": {
+          "zh": "同一条会话再次运行会重新开始计时；在同一个标签页内切换到另一条会话后，完成提醒与用量上限提醒都跟随屏幕上的那条会话。",
+          "en": "Running the same conversation again restarts its clock; after switching to another conversation inside the same tab, the completion and cap alerts follow the conversation on screen."
         }
       }
     ]
