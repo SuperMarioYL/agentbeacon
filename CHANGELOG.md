@@ -3,6 +3,41 @@
 All notable changes to AgentBeacon are documented here.
 This project adheres to [Semantic Versioning](https://semver.org).
 
+## [0.4.0] — 2026-11-30
+
+Fix-led release from the post-ship source review of v0.3.0: the cap tripwire now
+survives a second run in the same conversation, two run-state writes can no
+longer erase each other, and an alert always names the conversation on screen.
+
+### fix — a second run in the same conversation arms its own cap tripwire
+- `RunRegistry.startRun` and `RunStore.startRun` kept *any* existing record,
+  including a completed one, so a conversation the user regenerated inherited
+  `completed: true` and `evaluateCapWarning` returned null for the rest of its
+  life — the "⏱️ cap at risk" alert could never fire again for that conversation.
+  An *active* record still wins, so a tab reload cannot reset the clock.
+- `src/content.ts` announced `run_started` once per page load (`streamingSeen`),
+  so the background was never told about the later run and never re-created the
+  alarm. Every streaming start is now announced.
+- The alarm is scheduled from the run record's own start time
+  (`capRemainingMs`, next to `evaluateCapWarning`, which uses the same
+  definition), so a resumed run's re-announcement cannot postpone the warning.
+
+### fix — concurrent run-state writes no longer drop a record
+- `src/lib/run-store.ts` rewrote the whole record map per mutation while the
+  background runs each message's storage work as a detached async job, so two
+  in-flight updates both started from the same snapshot and the later write
+  erased the earlier one: a run with no persisted record has no tripwire, and a
+  lost `completed` flag produces a cap warning for a run that already finished.
+  Mutations are serialised inside the store; the storage schema is unchanged.
+
+### fix — alerts name the conversation on screen, not the one loaded first
+- `src/content.ts` resolved the task id once at `document_idle`. chatgpt.com
+  navigates client-side and the content script is never re-injected, so after
+  opening a second conversation in the same tab every alert still carried the
+  first conversation's uuid — the open-tab link pointed at the wrong
+  conversation and the cap alarm stayed keyed to the old one. The id is
+  re-derived on every observation; a change rebuilds the detector.
+
 ## [0.3.0] — 2026-10-25
 
 Fix-led release from the post-ship source review of v0.2.0: a rejected IM

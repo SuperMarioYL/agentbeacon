@@ -1,4 +1,4 @@
-import { Detector, extractObservation } from "./lib/detector";
+import { Detector, extractObservation, type DetectorConfig } from "./lib/detector";
 import { Store } from "./lib/store";
 import type { AgentBeaconConfig } from "./types";
 
@@ -22,17 +22,15 @@ function deriveTaskId(): string {
   return `tab-${seg || "default"}`;
 }
 
-const taskId = deriveTaskId();
-let detector = new Detector(
-  {
-    loopTurnDelta: 3,
-    completedSettleSec: 60,
-    completedCooldownSec: 300,
-  },
-  Date.now(),
-  taskId,
-);
-let streamingSeen = false;
+const DEFAULT_DETECTOR_CONFIG: DetectorConfig = {
+  loopTurnDelta: 3,
+  completedSettleSec: 60,
+  completedCooldownSec: 300,
+};
+let taskId = deriveTaskId();
+let detectorCfg: DetectorConfig = DEFAULT_DETECTOR_CONFIG;
+let detector = new Detector(detectorCfg, Date.now(), taskId);
+let streaming = false;
 let debounce: ReturnType<typeof setTimeout> | null = null;
 let confirmTick: ReturnType<typeof setTimeout> | null = null;
 
@@ -42,12 +40,27 @@ function send(message: unknown): void {
   });
 }
 
+/** ChatGPT navigates client-side, so this script is never re-injected for the
+ *  next conversation: re-reading the task id per tick is what keeps alerts and
+ *  the cap alarm attached to the conversation actually on screen. */
+function rebindIfNavigated(): void {
+  const nextTaskId = deriveTaskId();
+  if (nextTaskId === taskId) return;
+  taskId = nextTaskId;
+  detector = new Detector(detectorCfg, Date.now(), taskId);
+  streaming = false;
+}
+
 function tick(): void {
+  rebindIfNavigated();
   const obs = extractObservation(getConversationRoot(), Date.now());
-  if (obs.isStreaming && !streamingSeen) {
-    streamingSeen = true;
+  // Every streaming start is a run: the background arms the cap alarm from it,
+  // so a second run in the same conversation must announce itself too (an
+  // announcement for a run that is already active keeps its original clock).
+  if (obs.isStreaming && !streaming) {
     send({ type: "run_started", taskId });
   }
+  streaming = obs.isStreaming;
   for (const signal of detector.observe(obs)) {
     send({ type: "signal", signal });
   }
@@ -64,7 +77,7 @@ function tick(): void {
 }
 
 /** The detector-relevant slice of the config. */
-function detectorConfig(cfg: AgentBeaconConfig) {
+function detectorConfig(cfg: AgentBeaconConfig): DetectorConfig {
   return {
     loopTurnDelta: cfg.loopTurnDelta,
     completedSettleSec: cfg.completedSettleSec,
@@ -74,7 +87,8 @@ function detectorConfig(cfg: AgentBeaconConfig) {
 
 async function init(): Promise<void> {
   const cfg = await store.getConfig();
-  detector = new Detector(detectorConfig(cfg), Date.now(), taskId);
+  detectorCfg = detectorConfig(cfg);
+  detector = new Detector(detectorCfg, Date.now(), taskId);
 
   // Live-update thresholds if the user changes config in the popup.
   chrome.storage.onChanged.addListener((changes, area) => {
@@ -83,7 +97,8 @@ async function init(): Promise<void> {
     if (!change) return;
     const next = change.newValue as AgentBeaconConfig | undefined;
     if (next) {
-      detector.updateConfig(detectorConfig(next));
+      detectorCfg = detectorConfig(next);
+      detector.updateConfig(detectorCfg);
     }
   });
 

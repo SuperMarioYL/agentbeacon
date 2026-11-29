@@ -61,6 +61,49 @@ describe("RunStore", () => {
     });
     expect(storage.dump()[RUNS_KEY]).toBeDefined();
   });
+
+  it("keeps both records when two runs start at once", async () => {
+    // The background gives every message its own detached async job, so two
+    // startRun calls in flight at the same time are normal traffic.
+    const storage = fakeStorage();
+    const rs = new RunStore(storage);
+    await Promise.all([
+      rs.startRun({ taskId: "tab-a", startMs: 1000, completed: false }),
+      rs.startRun({ taskId: "tab-b", startMs: 1000, completed: false }),
+    ]);
+    const all = storage.dump()[RUNS_KEY] as Record<string, unknown>;
+    expect(Object.keys(all).sort()).toEqual(["tab-a", "tab-b"]);
+  });
+
+  it("does not let a completion erase a run started at the same moment", async () => {
+    const storage = fakeStorage();
+    const rs = new RunStore(storage);
+    await rs.startRun({ taskId: "tab-a", startMs: 1000, completed: false });
+    await Promise.all([
+      rs.markCompleted("tab-a"),
+      rs.startRun({ taskId: "tab-b", startMs: 2000, completed: false }),
+    ]);
+    // read through a fresh instance — the state a cold-restarted worker sees
+    const revived = new RunStore(storage);
+    expect((await revived.get("tab-a"))?.completed).toBe(true);
+    expect(await revived.get("tab-b")).toBeDefined();
+  });
+
+  it("starts a new record when the conversation runs again after completing", async () => {
+    const storage = fakeStorage();
+    const rs = new RunStore(storage);
+    await rs.startRun({ taskId: "conv-1", startMs: 1000, completed: false });
+    await rs.markCompleted("conv-1");
+    // the user regenerates / continues: the same conversation starts a new run
+    await rs.startRun({
+      taskId: "conv-1",
+      startMs: 4 * 60 * 60_000,
+      completed: false,
+    });
+    const rec = await rs.get("conv-1");
+    expect(rec?.startMs).toBe(4 * 60 * 60_000);
+    expect(rec?.completed).toBe(false);
+  });
 });
 
 describe("cap tripwire across a service-worker restart", () => {

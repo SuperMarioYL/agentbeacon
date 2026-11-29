@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { RunRegistry } from "../src/lib/run-registry";
+import { RunRegistry, capRemainingMs } from "../src/lib/run-registry";
 
 const MIN = 60_000;
 
@@ -58,5 +58,29 @@ describe("RunRegistry", () => {
     r.clear("t1");
     expect(r.size()).toBe(0);
     expect(r.get("t1")).toBeUndefined();
+  });
+
+  it("starts a new run when the previous one already completed", () => {
+    const r = new RunRegistry();
+    r.startRun("conv-1", 0);
+    r.markCompleted("conv-1");
+    // the user regenerates in the same conversation hours later
+    const again = r.startRun("conv-1", 4 * 60 * MIN);
+    expect(again.startMs).toBe(4 * 60 * MIN);
+    expect(again.completed).toBe(false);
+    expect(r.size()).toBe(1);
+    // ...and that re-run gets its own cap warning
+    const warn = r.evaluateCapWarning("conv-1", 10 * 60 * MIN, 240);
+    expect(warn?.kind).toBe("cap_warning");
+    if (warn?.kind === "cap_warning") expect(warn.elapsedMin).toBe(360);
+  });
+
+  it("reports the cap countdown from the record's start", () => {
+    expect(capRemainingMs(0, 240, 0)).toBe(240 * MIN);
+    expect(capRemainingMs(0, 240, 100 * MIN)).toBe(140 * MIN);
+    expect(capRemainingMs(0, 240, 300 * MIN)).toBeLessThan(0);
+    // a resumed run re-announced at 200 min is still due after 40 min
+    const resumedAt = 200 * MIN;
+    expect(capRemainingMs(0, 240, resumedAt) / MIN).toBe(40);
   });
 });

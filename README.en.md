@@ -9,7 +9,7 @@
 
 **Observe completion and repeated-message signals in a ChatGPT tab and route alerts through configured IM webhooks.**
 
-`v0.3.0` · `Node.js 22+; Bun for demo` · [MIT](LICENSE)
+`v0.4.0` · `Node.js 22+; Bun for demo` · [MIT](LICENSE)
 
 [Website](https://agentbeacon.lei6393.com) · [Demo record](docs/demo-results.json)
 

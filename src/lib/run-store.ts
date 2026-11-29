@@ -24,27 +24,51 @@ function defaultStorage(): RunsStorageLike {
 
 /** Persists the cap-tripwire's run records across service-worker restarts. */
 export class RunStore {
+  /** Every mutation rewrites the whole record map, so two in-flight updates
+   *  would both start from the same snapshot and the later write would erase
+   *  the earlier one. The background hands each message its own detached async
+   *  job, so that race is normal traffic, not a rare interleaving — serialise
+   *  the read-modify-write inside the module that owns the map. */
+  private tail: Promise<unknown> = Promise.resolve();
+
   constructor(private readonly storage: RunsStorageLike = defaultStorage()) {}
 
-  async startRun(rec: RunRecord): Promise<void> {
-    const all = await this.readAll();
-    // same semantics as RunRegistry.startRun: an existing record wins, so a
-    // re-sent run_started (tab reload) cannot reset the elapsed-time clock
-    if (all[rec.taskId]) return;
-    all[rec.taskId] = rec;
-    await this.writeAll(all);
+  startRun(rec: RunRecord): Promise<void> {
+    return this.exclusive(async () => {
+      const all = await this.readAll();
+      const existing = all[rec.taskId];
+      // An *active* record wins (a re-sent run_started from a tab reload must
+      // not reset the elapsed-time clock); a completed one belongs to a run
+      // that is over, so the conversation starting again replaces it — keeping
+      // it would leave `completed: true` on the new run and silence its
+      // cap_warning forever.
+      if (existing && !existing.completed) return;
+      all[rec.taskId] = rec;
+      await this.writeAll(all);
+    });
   }
 
-  async markCompleted(taskId: string): Promise<void> {
-    const all = await this.readAll();
-    const rec = all[taskId];
-    if (!rec) return;
-    rec.completed = true;
-    await this.writeAll(all);
+  markCompleted(taskId: string): Promise<void> {
+    return this.exclusive(async () => {
+      const all = await this.readAll();
+      const rec = all[taskId];
+      if (!rec) return;
+      rec.completed = true;
+      await this.writeAll(all);
+    });
   }
 
   async get(taskId: string): Promise<RunRecord | undefined> {
     return (await this.readAll())[taskId];
+  }
+
+  private exclusive<T>(op: () => Promise<T>): Promise<T> {
+    const run = this.tail.then(op, op);
+    this.tail = run.then(
+      () => undefined,
+      () => undefined,
+    );
+    return run;
   }
 
   private async readAll(): Promise<Record<string, RunRecord>> {

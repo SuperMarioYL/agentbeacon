@@ -9,7 +9,7 @@
 
 **观察 ChatGPT 标签页的完成与重复消息信号，通过已配置的 IM webhook 发出提醒。**
 
-`v0.3.0` · `Node.js 22+; Bun for demo` · [MIT](LICENSE)
+`v0.4.0` · `Node.js 22+; Bun for demo` · [MIT](LICENSE)
 
 [Website](https://agentbeacon.lei6393.com) · [Demo record](docs/demo-results.json)
 

@@ -1,5 +1,5 @@
 {
-  "version": "0.3.0",
+  "version": "0.4.0",
   "scope": "Offline Detector execution with explicit synthetic observations. No browser page, webhook, IM message or account-usage cutoff is exercised.",
   "inputs": [
     {

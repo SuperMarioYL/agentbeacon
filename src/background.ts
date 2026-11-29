@@ -1,4 +1,4 @@
-import { RunRegistry } from "./lib/run-registry";
+import { RunRegistry, capRemainingMs } from "./lib/run-registry";
 import { RunStore } from "./lib/run-store";
 import { Store } from "./lib/store";
 import { dispatchSignal, signalMessage } from "./lib/webhook";
@@ -32,12 +32,22 @@ chrome.runtime.onMessage.addListener((msg, sender) => {
     const tabId = sender.tab?.id;
     void (async () => {
       const cfg = await store.getConfig();
-      const rec = runs.startRun(msg.taskId, Date.now(), tabId);
+      const now = Date.now();
+      // The content script re-announces a run whenever streaming restarts, and
+      // this worker may be a cold restart that never saw the run. Seed the
+      // decision logic from the persisted record first so an *active* run keeps
+      // its original start time; startRun then only replaces a completed one.
+      const persisted = await runStore.get(msg.taskId);
+      if (persisted) runs.hydrate(persisted);
+      const rec = runs.startRun(msg.taskId, now, tabId);
       await runStore.startRun(rec);
       await chrome.alarms.clear(CAP_ALARM_PREFIX + msg.taskId);
       if (cfg.capThresholdMin > 0) {
         chrome.alarms.create(CAP_ALARM_PREFIX + msg.taskId, {
-          delayInMinutes: cfg.capThresholdMin,
+          delayInMinutes: Math.max(
+            capRemainingMs(rec.startMs, cfg.capThresholdMin, now) / 60000,
+            1 / 60,
+          ),
         });
       }
     })();
